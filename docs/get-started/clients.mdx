@@ -64,6 +64,7 @@ The following projects implement ACP directly, connect ACP agents to other envir
 
 ## Desktop and Web
 
+- [a13n Harness UI](https://a13n.dev/docs/a13n-harness-ui/) ([GitHub](https://github.com/converge-ai-labs/agent-foundation)) — open-source (Apache-2.0) local WebUI and TUI that connects to external ACP agents over stdio alongside its built-in harness, with live session options, tool approval cards, and SQLite thread persistence
 - [ACP UI](https://github.com/formulahendry/acp-ui) (Windows, macOS, Linux, iOS, Android, Web)
 - [AcpAgent Client](https://github.com/ClickPM/AcpAgentClient) — open-source (GPL-3.0) multi-agent desktop client built on the official Rust SDK: one-click agent install from the ACP Registry, Agent Auth and Terminal Auth, file browser, embedded terminals, and an ACP traffic inspector (Windows)
 - [Acpira](https://acpira.com) ([GitHub](https://github.com/hotic/acpira)) — open-source (MIT) workbench with a Rust engine that runs Claude Code, Codex and other ACP agents on their own login and harness, plus a built-in agent for any OpenAI- or Anthropic-compatible API; agents call each other with @name, and a context report maps what filled the context window (macOS, Windows, Linux; also VS Code, IntelliJ and iOS)
@@ -79,6 +80,7 @@ The following projects implement ACP directly, connect ACP agents to other envir
 - [Braide](https://braide.dev) - Parallel sessions, worktrees, personas and interactive agent responses (supports macOS, Windows, Linux)
 - [Capsule](https://cpcl.dev) ([GitHub](https://github.com/realbakari/Capsule-App)) — open-source (MIT) desktop app that runs Claude Code, Codex, Gemini CLI, Grok Build and other ACP agents directly over stdio, with per-turn checkpoints you can diff and restore, a review panel for changes and pull requests, worktrees, and phone pairing for approvals (macOS, Windows)
 - [Casper](https://github.com/joeyshi12/casper) - A web client for kiro-cli that talks to it over the Agent Client Protocol (ACP), giving you a browser-based chat UI with live streaming, session history, and rich per-tool-call rendering.
+- [Cerium](https://cerium.nonlooped.xyz) ([GitHub](https://github.com/CeriumHQ/cerium)) — open-source (Apache-2.0) local-first workspace that runs Antigravity, Grok Build and Devin over ACP alongside Claude Code, Codex, Cursor, OpenCode, Muse Code and GitHub Copilot inside one thread over an injected local MCP bus, with cross-lab diff review, mid-task failover, interactive HTML artifacts, CI automations, a local browser UI (`cerium-host ui`) and remote phone access (Windows, macOS, Linux, Web)
 - [Chips](https://chipschat.ai) ([GitHub](https://github.com/arjungupta99/chips)) (macOS, Web) — Mac app and browser client for a Chips server on your own computer; Claude Code and Codex join over ACP through [chips-acp](https://github.com/arjungupta99/chips-acp), and a space can hold several agents and the people you invite
 - [Clover](https://github.com/zhangcongmr/clover)
 - [CallBro](https://callbro.ai) — local-first meeting-notes app that uses ACP agents for meeting chat and note generation (macOS, Windows, Linux)
@@ -88,6 +90,7 @@ The following projects implement ACP directly, connect ACP agents to other envir
 - [Daruda](https://github.com/daruda-ai/daruda) — open-source (AGPL-3.0) native Rust/GPUI desktop app that runs Claude Code, Codex, Gemini and other ACP agents side by side, each in its own git worktree, with tool-call cards, inline permission approvals, word-level diffs, YAML flows and Ghostty terminals (macOS, Windows, Linux)
 - [DeepChat](https://github.com/ThinkInAIXYZ/deepchat)
 - [Devin Desktop](https://devin.ai/desktop)
+- [Dirigo](https://github.com/cortexally/dirigo) — self-hosted (MIT) control panel that runs Claude Code, Codex, Cursor, Devin, Gemini, Copilot, OpenCode and other agents over ACP, each in its own git worktree; automatic checks run before a per-line human review, and every applied change passes a PII/secrets gate and leaves an Ed25519-signed evidence pack, all in your perimeter (Web panel; self-hosted on Linux)
 - [Eleven](https://github.com/Zfinix/eleven) — open-source reverse-engineering app where any ACP agent reads, renames and patches binaries, Android apps and GPU kernels next to you (macOS, Windows, Linux)
 - [fabriqa.ai](https://fabriqa.ai)
 - [gemini-cli-desktop](https://github.com/Piebald-AI/gemini-cli-desktop)
@@ -102,6 +105,7 @@ The following projects implement ACP directly, connect ACP agents to other envir
 - [Lody](https://lody.ai)
 - [Minion Mind](https://minion-mind.nebulame.com/) — through the [Agent Client](https://github.com/RAIT-09/obsidian-agent-client) plugin
 - [Mitto](https://github.com/inercia/mitto)
+- [Mixdog](https://mixdog.ai) ([GitHub](https://github.com/tribgames/mixdog)) — open-source (Apache-2.0) multi-provider AI coding agent desktop app with a Rust core that acts as an ACP client for Antigravity (using Google's official ACP server from the ACP Registry for Gemini models and the Antigravity CLI in ACP mode), streaming turns, handling permission requests and exposing session tools over an MCP bridge alongside its built-in agent loop (Windows, macOS, Linux)
 - [Ngent](https://github.com/beyond5959/ngent)
 - [OctoShell](https://github.com/savvasioakeim/OctoShell) — Rust/Tauri terminal workspace that runs ACP agents in git worktrees, one per task, each with its own shell and managed dev server, plus a planning round before any code is written and a QA pass over the running app (Windows, macOS)
 - [Olympus Coder](https://github.com/martianacademy/olympus-coder) — open-source (Apache-2.0) desktop app and zero-Electron headless Node server that runs Claude Code, Codex, Antigravity and 18+ ACP coding agents with shared project memory, parallel sub-session orchestration, isolated Git worktrees, per-hunk diff review, 1-click fresh context carryover, embedded terminals, and phone/browser access over local LAN (HTTP) or an E2E-encrypted relay (macOS, Windows, Linux, Web)
@@ -120,6 +124,7 @@ The following projects implement ACP directly, connect ACP agents to other envir
 - [RayClaw](https://github.com/rayclaw/rayclaw?tab=readme-ov-file#acp-agent-client-protocol)
 - [Reemoat](https://github.com/rends-east/reemoat) — self-hosted remote control for any coding agent: run coding agents on your own machines and supervise them from anywhere, end-to-end encrypted
 - [Remote Agent Server](https://github.com/ma-pony/remote-agent-server) — self-hosted ACP agent execution gateway for external systems that runs Codex and Claude Code through an asynchronous Task API, with isolated workspaces, persistent sessions, per-agent MCP and Skills, event history, SSE, and signed Webhooks
+- [RIM](https://rim-platform.org) ([GitHub](https://github.com/rim-platform/rim-ui)) — open-source (Apache-2.0) communication workspace whose desktop app starts Claude Code, Codex, Gemini CLI, opencode, Goose or any other ACP agent in a folder you choose, and can let a session read the channels you grant it, with each message it posts approved by you (Linux, Windows)
 - [RLM Code](https://github.com/SuperagenticAI/rlm-code)
 - [Rovai AI](https://github.com/murray17/rovai-ai) — open-source desktop and web workspace for coding-agent teams, connecting ACP agents such as OpenCode with shared conversations, task handoffs, and execution inspection.
 - [Seira](https://seira.bot) ([GitHub](https://github.com/seira-bot/seira)) — open-source (Apache 2.0) desktop app that runs Claude Code, Codex, and ACP agents such as Gemini, Cursor, GitHub Copilot, and Kiro as a team of bots in one chat, with approval cards, schedules, and an Android companion app (Windows, Linux, Android)
@@ -131,6 +136,7 @@ The following projects implement ACP directly, connect ACP agents to other envir
 - [Tesseract](https://tesseract.dev) — free desktop app that runs ACP coding agents such as Claude Code, Codex, Gemini CLI and OpenCode (14 agents in all) in one window, each with a browser, search, memory and a live preview (macOS, Windows, Linux)
 - [Tidewave](https://tidewave.ai/)
 - [tlbx](https://github.com/tlbx-ai/tlbx) — self-hosted browser control station for persistent ACP agent and terminal sessions on Windows, macOS, and Linux, supervised from desktop, tablet, or phone browsers
+- [Trek](https://trekdesktop.com) ([GitHub](https://github.com/dokyit/Trek)) — open-source (Apache-2.0) native Rust/GPUI desktop app that runs Cursor, Copilot, Kimi and any other ACP agent alongside Claude Code, Codex, OpenCode and API or local models, from one inbox, with approvals, per-turn diffs and undo, Git worktrees and an iPhone companion (macOS, Windows, Linux preview)
 - [Valo](https://getvalo.dev) — desktop workspace that runs Gemini CLI and Cursor over ACP alongside Claude Code, Codex, GLM and local Ollama models, with custom Guards, per-tool permissions and a vault that keeps keys out of the chat (Windows, macOS, Linux)
 - [Varin](https://github.com/Astrmira/Varin) — open-source personal AI agent with desktop and web interfaces. Users can work directly with ACP agents or delegate tasks to them, with streaming responses, permission prompts, and agent-provided model and mode controls.
 - [Vibex](https://github.com/vibex-ai/vibex) — A native, local-first AI coding workbench for Agent-powered software development. Powered by GPUI and ACP. Your agents. Your workspace. Your control—from prompt to commit, desktop to mobile. Works with Codex, Claude Code, OpenCode, Pi, Grok, DeepSeek Harness, Antigravity, and many more through ACP.
