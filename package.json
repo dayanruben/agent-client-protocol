@@ -32,15 +32,7 @@
   "devDependencies": {
     "ajv": "^8.20.0",
     "ajv-formats": "^3.0.1",
-    "mint": "^4.3.96",
-    "prettier": "^3.10.1"
-  },
-  "overrides": {
-    "@mintlify/cli": {
-      "sharp": "^0.35.5"
-    },
-    "@mintlify/package-builder": {
-      "js-yaml": "^4.3.2"
-    }
+    "mint": "^4.3.134",
+    "prettier": "^3.10.2"
   }
 }
