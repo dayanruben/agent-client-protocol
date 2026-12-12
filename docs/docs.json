@@ -211,13 +211,14 @@
               "rfds/mcp-over-acp",
               "rfds/custom-llm-endpoint",
               "rfds/streamable-http-websocket-transport",
-              "rfds/end-turn-token-usage",
+              "rfds/token-usage",
               "rfds/session-status",
               "rfds/session-archive",
               "rfds/prompt-suggestions",
               "rfds/agent-skills",
               "rfds/session-cursors",
-              "rfds/quotas-and-limits"
+              "rfds/quotas-and-limits",
+              "rfds/session-rewind"
             ]
           },
           {
@@ -582,6 +583,11 @@
     {
       "source": "/rfds/session-stop",
       "destination": "/rfds/session-close",
+      "permanent": true
+    },
+    {
+      "source": "/rfds/end-turn-token-usage",
+      "destination": "/rfds/token-usage",
       "permanent": true
     }
   ]
