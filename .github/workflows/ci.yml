@@ -101,7 +101,7 @@ jobs:
           cargo test -p schema-generator --features unstable_protocol_v2
 
       # Some schema tests check behavior that only applies when an unstable
-      # feature such as `unstable_end_turn_token_usage` is off.
+      # feature such as `unstable_token_usage` is off.
       - name: Run schema tests without every unstable feature
         run: |
           cargo test -p agent-client-protocol-schema --features unstable_protocol_v2
@@ -167,7 +167,7 @@ jobs:
           toolchain: stable
 
       - name: Install cargo-hack
-        uses: taiki-e/install-action@b581dad4aab2de49d9f6c9a8dfadeeef765c8960
+        uses: taiki-e/install-action@b1bff72f9b577aab3eca17ec2d85fb5926c2c457
         with:
           tool: cargo-hack
 
