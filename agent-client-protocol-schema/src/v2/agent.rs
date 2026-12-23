@@ -575,13 +575,17 @@ impl AuthStatusResponse {
 
 /// Notification the Agent sends when its authentication status changes.
 ///
-/// Carries the same fields as the `auth/status` response. Each notification is a
-/// complete snapshot that replaces the status the Client holds. It applies to the
-/// whole connection, not to one session.
+/// Each notification has the same fields as an `auth/status` result. It is a
+/// complete snapshot that replaces the status the Client holds for the
+/// whole connection.
 ///
-/// Agents that advertise the `auth.status` capability MAY send it at any time after
-/// `initialize`, and SHOULD only send it when the reported status differs from the
-/// last one sent on the connection.
+/// Agents that advertise `auth.status` MAY send `auth/status_update` at any
+/// time after `initialize`.
+///
+/// After the first snapshot, the Agent SHOULD send an update only if the new
+/// snapshot differs from the previous one. The previous snapshot is the
+/// `auth/status` result or `auth/status_update` notification the Agent sent
+/// most recently on the same connection.
 ///
 /// See protocol docs: [Status updates](https://agentclientprotocol.com/protocol/v2/authentication#status-updates)
 #[serde_as]
@@ -1274,7 +1278,8 @@ impl AuthMethodTerminal {
 #[serde(rename_all = "camelCase")]
 #[non_exhaustive]
 pub struct NewSessionRequest {
-    /// The working directory for this session. Must be an absolute path.
+    /// The working directory for this session. The Client MUST send an absolute path.
+    /// If `cwd` is relative, the Agent MUST reject the request with `-32602` (Invalid params).
     pub cwd: AbsolutePath,
     /// Additional workspace roots for this session. Each path MUST be absolute.
     ///
@@ -1491,12 +1496,16 @@ impl NewSessionResponse {
 ///
 /// This capability is not part of the spec yet, and may be removed or changed at any point.
 ///
-/// Request parameters for forking an existing session.
+/// Parameters for [forking a session](https://agentclientprotocol.com/protocol/v2/draft/session-fork)
+/// with an Agent that advertises `session.fork`.
 ///
-/// Creates a new session from the history of an existing one. The source session
-/// does not change.
+/// The Agent MUST copy all of the source session's history before the fork
+/// point and nothing after it. The Agent MUST NOT change the source session
+/// or invalidate its cursors as part of the fork.
 ///
-/// Only available if the Agent supports the `session.fork` capability.
+/// For requests on the new session, the Agent MUST NOT accept a `cursorId`
+/// it issued only for the source session. If the same `cursorId` appears
+/// in both sessions, it identifies a separate cursor in each.
 #[cfg(feature = "unstable_session_fork")]
 #[serde_as]
 #[skip_serializing_none]
@@ -1506,28 +1515,37 @@ impl NewSessionResponse {
 #[serde(rename_all = "camelCase")]
 #[non_exhaustive]
 pub struct ForkSessionRequest {
-    /// The ID of the session to fork.
+    /// The ID of the source session.
+    ///
+    /// The Agent MUST NOT reject the request solely because the source session
+    /// isn't active on this connection. If the source session does not exist,
+    /// the Agent returns `-32002` (Resource not found).
     pub session_id: SessionId,
     /// **UNSTABLE**
     ///
     /// This capability is not part of the spec yet, and may be removed or changed at any point.
     ///
-    /// The session cursor to fork at. The new session's history is the source
-    /// session's history before the cursor.
+    /// The ID of the cursor that marks the fork point. If the Agent accepts
+    /// a `cursorId`, it MUST fork at the cursor's original position, even if
+    /// the source session now contains later messages.
     ///
-    /// Optional. Omitted and `null` are equivalent. Without it, the Agent chooses
-    /// the position to fork at. The Agent MUST NOT reject the request only
-    /// because it has no `cursorId`, and SHOULD fork at the latest position it
-    /// can. Clients SHOULD send it when they hold a cursor that advertises
+    /// Optional. Omitted and `null` are equivalent. The Agent MUST NOT reject
+    /// a request solely because it has no `cursorId`.
+    ///
+    /// Without a `cursorId`, the Agent chooses the fork point and SHOULD use
+    /// the latest available position. When no work is running, this is the
+    /// end of the history the Agent holds for the source session.
+    ///
+    /// Clients SHOULD send a `cursorId` when they have a cursor that advertises
     /// `capabilities.fork` for the position they want.
-    ///
     /// Clients MUST only send the ID of a cursor that the Agent announced on the
     /// source session and that currently advertises `capabilities.fork`. The Agent
-    /// rejects any other ID with `-32602`.
+    /// rejects any other ID with `-32602` (Invalid params).
     #[cfg(feature = "unstable_session_cursors")]
     #[serde(default)]
     pub cursor_id: Option<CursorId>,
-    /// The working directory for this session. Must be an absolute path.
+    /// The working directory for this session. The Client MUST send an absolute path.
+    /// If `cwd` is relative, the Agent MUST reject the request with `-32602` (Invalid params).
     pub cwd: AbsolutePath,
     /// Additional workspace roots to activate for this session. Each path MUST be absolute.
     ///
@@ -1609,13 +1627,13 @@ impl ForkSessionRequest {
     ///
     /// This capability is not part of the spec yet, and may be removed or changed at any point.
     ///
-    /// The session cursor to fork at. Without it, the Agent chooses the position
-    /// to fork at.
+    /// Sets the [cursor ID](#structfield.cursor_id) for the fork point.
+    /// Leave it unset to let the Agent choose the position.
     ///
-    /// Clients SHOULD send it when they hold a cursor that advertises
-    /// `capabilities.fork` for the position they want. Clients MUST only send the
-    /// ID of a cursor that the Agent announced on the source session and that
-    /// currently advertises `capabilities.fork`.
+    /// Clients SHOULD send a `cursorId` when they have a cursor that advertises
+    /// `capabilities.fork` for the position they want.
+    /// Clients MUST only send the ID of a cursor that the Agent announced on the
+    /// source session and that currently advertises `capabilities.fork`.
     #[cfg(feature = "unstable_session_cursors")]
     #[must_use]
     pub fn cursor_id(mut self, cursor_id: impl IntoOption<CursorId>) -> Self {
@@ -1672,10 +1690,11 @@ impl ForkSessionRequest {
 ///
 /// This capability is not part of the spec yet, and may be removed or changed at any point.
 ///
-/// Response from forking an existing session.
+/// Result of `session/fork`. The new session is active on this connection.
 ///
-/// The new session is active once the Agent responds. The response carries none
-/// of the copied history. A Client that shows it calls `session/resume` with `replayFrom` for the new session.
+/// The response does not include the copied history. To replay it, the Client
+/// calls `session/resume` with the new session's ID and `replayFrom` set to
+/// `{ "type": "start" }`.
 #[cfg(feature = "unstable_session_fork")]
 #[serde_as]
 #[skip_serializing_none]
@@ -1686,7 +1705,7 @@ impl ForkSessionRequest {
 #[serde(rename_all = "camelCase")]
 #[non_exhaustive]
 pub struct ForkSessionResponse {
-    /// Unique identifier for the newly created forked session.
+    /// The ID of the new session.
     pub session_id: SessionId,
     /// Initial session configuration options.
     ///
@@ -1904,10 +1923,11 @@ impl RewindSessionResponse {
 pub struct ResumeSessionRequest {
     /// The ID of the session to resume.
     pub session_id: SessionId,
-    /// The working directory for this session. Must be an absolute path.
+    /// The Client MUST send the absolute path to the session's working directory.
+    /// The Agent MUST reject a relative path with `-32602` (Invalid params).
     ///
-    /// Clients MUST send the session's working directory. Agents MAY reject a different directory
-    /// with `-32602`, and MAY normalize paths when comparing.
+    /// The Agent MAY normalize paths before comparing them. If the absolute path
+    /// refers to a different directory, the Agent MAY reject the request with `-32602`.
     pub cwd: AbsolutePath,
     /// Additional workspace roots to activate for this session. Each path MUST be absolute.
     ///
@@ -2586,12 +2606,16 @@ pub struct SessionOptionsRequest {
     #[cfg_attr(feature = "schemars", schemars(extend("x-deserialize-default-on-null" = true)))]
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub additional_directories: Vec<AbsolutePath>,
-    /// An existing session to get options for.
+    /// The ID of an existing session.
     ///
-    /// Optional. Omitted and `null` are equivalent and mean a new session. When present,
-    /// the Agent returns what `session/resume` with the same `cwd` and
-    /// `additionalDirectories` would return, with the same `cwd` rules. If the session
-    /// does not exist, the Agent MUST respond with `-32002`.
+    /// Optional. Omitted and `null` are equivalent and mean a new session.
+    /// For an existing session, the Agent returns the options that `session/resume`
+    /// would return for the same `cwd` and `additionalDirectories`. The same `cwd`
+    /// rules apply.
+    ///
+    /// The Agent MUST NOT reject the request solely because the session isn't
+    /// active on this connection. If the session does not exist, the Agent MUST
+    /// respond with `-32002` (Resource not found).
     #[serde(default)]
     pub session_id: Option<SessionId>,
     /// The _meta property is reserved by ACP to allow Clients and Agents to attach additional
@@ -2630,7 +2654,8 @@ impl SessionOptionsRequest {
         self
     }
 
-    /// Sets the existing session to get options for. Unset means a new session.
+    /// Sets the [session ID](#structfield.session_id) to query. Leave it unset
+    /// to get options for a new session.
     #[must_use]
     pub fn session_id(mut self, session_id: impl IntoOption<SessionId>) -> Self {
         self.session_id = session_id.into_option();
@@ -2809,16 +2834,21 @@ impl InitialSessionConfigOption {
 
 /// Request parameters for cancelling one tool call.
 ///
-/// Clients MUST NOT send it unless the tool call currently advertises `capabilities.cancel`.
+/// The Client MUST NOT send `tool_call/cancel` unless the tool call currently
+/// advertises `capabilities.cancel`.
 ///
-/// The Agent responds once it has accepted the cancellation. The response does not mean
-/// the work has stopped. The Agent confirms it with a `tool_call_update` to a final
-/// status: normally `cancelled`, or `completed` or `failed` if the work finished first.
+/// An empty result means the Agent accepted the request. The tool call can
+/// still be running. A `tool_call_update` reports the final status, usually
+/// `cancelled`. If the work finished first, the Agent MAY report `completed`
+/// or `failed`.
 ///
-/// The Agent responds with `-32602` if the tool call is unknown, already final, or not
-/// cancellable. Cancelling a tool call does not change the foreground state by itself.
+/// An Agent that implements `tool_call/cancel` MUST respond with `-32602` (Invalid params)
+/// if the tool call is unknown, has a final status, or cannot be cancelled.
+/// This includes a tool call that does not advertise `capabilities.cancel`.
 ///
-/// See protocol docs: [Cancelling Tool Calls](https://agentclientprotocol.com/protocol/v2/tool-calls#cancelling-tool-calls)
+/// Cancelling a tool call does not change the foreground state by itself.
+///
+/// See protocol docs: [Cancelling tool calls](https://agentclientprotocol.com/protocol/v2/tool-calls#cancelling-tool-calls)
 #[serde_as]
 #[skip_serializing_none]
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
@@ -2912,17 +2942,21 @@ impl CancelToolCallResponse {
 
 /// Request parameters for cancelling one terminal.
 ///
-/// Clients MUST NOT send it unless the terminal currently advertises `capabilities.cancel`.
+/// The Client MUST NOT send `terminal/cancel` unless the terminal currently
+/// advertises `capabilities.cancel`.
 ///
-/// The Agent responds once it has accepted the cancellation. The response does not mean
-/// the work has stopped. The Agent confirms it with a `terminal_update` that sets
-/// `exitStatus`. Cancelling stops the process but does not release the terminal, and does
-/// not change the status of a tool call that references it.
+/// An empty result means the Agent accepted the request. The process can
+/// still be running. The Agent confirms that it has stopped by setting
+/// `exitStatus` in a `terminal_update`.
 ///
-/// The Agent responds with `-32602` if the terminal is unknown, has already exited, or is not
-/// cancellable. Cancelling a terminal does not change the foreground state by itself.
+/// An Agent that implements `terminal/cancel` MUST respond with `-32602` (Invalid params)
+/// if the terminal is unknown, has exited, or cannot be cancelled.
+/// This includes a terminal that does not advertise `capabilities.cancel`.
 ///
-/// See protocol docs: [Cancelling Terminals](https://agentclientprotocol.com/protocol/v2/tool-calls#cancelling-terminals)
+/// Cancelling a terminal does not release it, change the status of a tool
+/// call that references it, or change the foreground state by itself.
+///
+/// See protocol docs: [Cancelling terminals](https://agentclientprotocol.com/protocol/v2/tool-calls#cancelling-terminals)
 #[serde_as]
 #[skip_serializing_none]
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
@@ -3062,6 +3096,8 @@ impl_session_list_cursor_option_conversion!(Cow<'_, str>);
 
 crate::serde_util::default_on_null! {
     /// Request parameters for listing existing sessions.
+    ///
+    /// `session/list` is read-only. It does not resume or modify any session.
     #[serde_as]
     #[skip_serializing_none]
     #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
@@ -3070,13 +3106,15 @@ crate::serde_util::default_on_null! {
     #[serde(rename_all = "camelCase")]
     #[non_exhaustive]
     pub struct ListSessionsRequest {
-        /// Filter sessions by working directory. Must be an absolute path.
+        /// The absolute path of the working directory to match. The Agent MUST
+        /// reject a relative path with `-32602` (Invalid params).
         ///
-        /// Only sessions whose `cwd` is this same directory match. Subdirectories and
-        /// `additionalDirectories` don't. Agents MAY normalize paths when comparing.
+        /// Only sessions with the same `cwd` match. The filter excludes subdirectories
+        /// and paths listed only in `additionalDirectories`. The Agent MAY normalize
+        /// paths before comparing them.
         ///
-        /// Omitted and `null` are equivalent and mean sessions are not filtered by working directory.
-        /// Clients keep the same value when following `nextCursor`.
+        /// Optional. Omitted and `null` both disable this filter. Clients keep the
+        /// same value when following `nextCursor`.
         #[serde(default)]
         pub cwd: Option<AbsolutePath>,
         /// Opaque cursor token from a previous response's nextCursor field for cursor-based pagination
@@ -3116,7 +3154,7 @@ impl ListSessionsRequest {
         Self::default()
     }
 
-    /// Filter sessions by working directory. Must be an absolute path.
+    /// Sets the [working directory filter](#structfield.cwd). Pass `None` to clear it.
     #[must_use]
     pub fn cwd(mut self, cwd: impl IntoOption<AbsolutePath>) -> Self {
         self.cwd = cwd.into_option();
@@ -3686,11 +3724,14 @@ impl SessionInfo {
 ///
 /// Only available if the Agent supports the `session.title` capability.
 ///
-/// The session does not need to be active on the connection, so Clients can rename sessions
-/// they found through `session/list`. A session that does not exist gets `-32002`.
+/// The Agent MUST NOT reject the request solely because the session isn't
+/// active on this connection. If the session does not exist, the Agent MUST
+/// respond with `-32002` (Resource not found) and copy `params.sessionId` to
+/// `data.sessionId`.
 ///
-/// The Agent responds once it has stored the title. After that, the Agent SHOULD NOT
-/// replace the title with one it generates.
+/// The Agent MUST store the title before returning success. If it cannot store
+/// the title, it returns an error. The Agent SHOULD NOT replace the stored
+/// title with one it generates.
 ///
 /// See protocol docs: [Setting a title](https://agentclientprotocol.com/protocol/v2/session-titles#setting-a-title)
 #[serde_as]
@@ -3705,9 +3746,12 @@ pub struct SetSessionTitleRequest {
     pub session_id: SessionId,
     /// The new title for the session, in plain text.
     ///
-    /// Required and non-null. The Agent MAY normalize the title before storing it, for
-    /// example by trimming whitespace or truncating it. A title the Agent doesn't accept,
-    /// including one that is empty after normalization, gets `-32602`.
+    /// Required and non-null. The Agent MAY normalize the title before storing it,
+    /// for example by trimming whitespace or truncating it.
+    ///
+    /// If the title is empty after normalization or fails the Agent's other
+    /// validation rules, the Agent MUST respond with `-32602` (Invalid params).
+    /// The error message explains why the title is invalid.
     pub title: String,
     /// The _meta property is reserved by ACP to allow Clients and Agents to attach additional
     /// metadata to their interactions. Omitted and `null` are equivalent and mean no metadata.
@@ -4488,14 +4532,18 @@ impl From<&str> for SessionConfigOptionValue {
     }
 }
 
-/// Request parameters for setting a session configuration option.
+/// Parameters for `session/set_config_option`.
 ///
-/// Agents MUST support this method for any session the Client created or resumed
-/// where they advertise config options. For a child session, the child's
-/// capabilities decide whether the Client can send it, and none defined today
-/// permits it.
-/// Agents MUST reject an unknown `configId` or invalid value with `-32602` and leave the
-/// configuration unchanged.
+/// The Agent MUST support this method when it advertises config options for a
+/// session the Client created or resumed. Config options for child sessions are
+/// read-only. No child session capability currently permits this method.
+///
+/// The Agent MUST NOT reject the request solely because foreground work is active.
+/// The Agent decides whether the change applies to work in progress or only to
+/// future work.
+///
+/// If the `configId` is unknown or the value is invalid, the Agent MUST return
+/// `-32602` (Invalid params) and leave the configuration unchanged.
 ///
 /// See protocol docs: [Session Config Options](https://agentclientprotocol.com/protocol/v2/session-config-options#setting-a-config-option)
 #[serde_as]
@@ -4733,9 +4781,10 @@ fn other_mcp_server_schema(schema: &mut Schema) {
 #[serde(rename_all = "camelCase")]
 #[non_exhaustive]
 pub struct McpServerHttp {
-    /// Human-readable name identifying this MCP server. MUST be unique within `mcpServers`.
+    /// A human-readable name for this MCP server.
     ///
-    /// Agents reject a request with a duplicate `name` with `-32602`.
+    /// The Client MUST give each server in `mcpServers` a unique `name`.
+    /// The Agent MUST reject duplicate names with `-32602` (Invalid params).
     pub name: String,
     /// URL to the MCP server.
     #[cfg_attr(feature = "schemars", schemars(url))]
@@ -4831,9 +4880,10 @@ impl McpServerAcpId {
 #[serde(rename_all = "camelCase")]
 #[non_exhaustive]
 pub struct McpServerAcp {
-    /// Human-readable name identifying this MCP server. MUST be unique within `mcpServers`.
+    /// A human-readable name for this MCP server.
     ///
-    /// Agents reject a request with a duplicate `name` with `-32602`.
+    /// The Client MUST give each server in `mcpServers` a unique `name`.
+    /// The Agent MUST reject duplicate names with `-32602` (Invalid params).
     pub name: String,
     /// Unique identifier for this MCP server, generated by the component providing it.
     ///
@@ -4884,13 +4934,14 @@ impl McpServerAcp {
 #[serde(rename_all = "camelCase")]
 #[non_exhaustive]
 pub struct McpServerStdio {
-    /// Human-readable name identifying this MCP server. MUST be unique within `mcpServers`.
+    /// A human-readable name for this MCP server.
     ///
-    /// Agents reject a request with a duplicate `name` with `-32602`.
+    /// The Client MUST give each server in `mcpServers` a unique `name`.
+    /// The Agent MUST reject duplicate names with `-32602` (Invalid params).
     pub name: String,
-    /// Path to the MCP server executable. Must be an absolute path.
-    ///
-    /// Agents reject a request with a relative `command` with `-32602`.
+    /// The Client MUST supply an absolute path to the MCP server executable.
+    /// If `command` is relative, the Agent MUST reject the request with
+    /// `-32602` (Invalid params).
     pub command: AbsolutePath,
     /// Command-line arguments to pass to the MCP server.
     #[serde_as(deserialize_as = "DefaultOnNull")]
@@ -8001,18 +8052,15 @@ pub enum ClientRequest {
     ///
     /// This capability is not part of the spec yet, and may be removed or changed at any point.
     ///
-    /// Forks an existing session to create a new independent session.
+    /// Creates an independent session from the history before the
+    /// [fork point](https://agentclientprotocol.com/protocol/v2/draft/session-fork#the-fork-point).
     ///
-    /// This method is only available if the Agent advertises the `session.fork` capability.
+    /// Clients can call `session/fork` only if the Agent advertises
+    /// `session.fork`.
     ///
-    /// The new session's history is the source session's history before the fork
-    /// point. The source session does not change.
-    ///
-    /// As with `session/new`, the forked session is active once the Agent responds,
-    /// set up with the request's `cwd`, `additionalDirectories`, and `mcpServers`.
-    /// The Client can prompt it without calling `session/resume` first. The response
-    /// carries none of the copied history. A Client that shows it calls
-    /// `session/resume` with `replayFrom` for the new session.
+    /// The new session uses the request's `cwd`, `additionalDirectories`, and
+    /// `mcpServers`. Once the Agent responds, the Client can send `session/prompt`
+    /// without calling `session/resume` first.
     ForkSessionRequest(Box<ForkSessionRequest>),
     /// **UNSTABLE**
     ///
@@ -8060,8 +8108,9 @@ pub enum ClientRequest {
     ///
     /// This method is only available if the Agent advertises the `session.title` capability.
     ///
-    /// The session does not need to be active on the connection. The Agent stores the title
-    /// and returns the title it stored, which can differ from the requested one.
+    /// The Client can use an ID from `session/list` without resuming the
+    /// session first. The Agent returns the title it stored, which can differ
+    /// from the requested title.
     SetSessionTitleRequest(Box<SetSessionTitleRequest>),
     /// Resumes an existing session.
     ///
