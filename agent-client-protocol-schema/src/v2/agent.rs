@@ -580,12 +580,8 @@ impl AuthStatusResponse {
 /// whole connection.
 ///
 /// Agents that advertise `auth.status` MAY send `auth/status_update` at any
-/// time after `initialize`.
-///
-/// After the first snapshot, the Agent SHOULD send an update only if the new
-/// snapshot differs from the previous one. The previous snapshot is the
-/// `auth/status` result or `auth/status_update` notification the Agent sent
-/// most recently on the same connection.
+/// time after `initialize`. An update can repeat the status the Client already
+/// holds.
 ///
 /// See protocol docs: [Status updates](https://agentclientprotocol.com/protocol/v2/authentication#status-updates)
 #[serde_as]
@@ -1909,10 +1905,10 @@ impl RewindSessionResponse {
 
 // Resume session
 
-/// Request parameters for resuming an existing session.
+/// Resumes an existing session and optionally replays its retained history.
 ///
-/// Resumes an existing session and optionally replays retained conversation
-/// history according to `replayFrom`.
+/// A [failed resume](https://agentclientprotocol.com/protocol/v2/session-setup#when-resume-fails)
+/// does not change whether the session is active on this connection.
 #[serde_as]
 #[skip_serializing_none]
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
@@ -1947,17 +1943,14 @@ pub struct ResumeSessionRequest {
     #[cfg_attr(feature = "schemars", schemars(extend("x-deserialize-default-on-null" = true)))]
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub mcp_servers: Vec<McpServer>,
-    /// Inclusive cursor describing where conversation replay begins.
+    /// Inclusive cursor for the first history entry to replay.
     ///
-    /// Optional. Omitted and `null` are equivalent, and the Agent MUST NOT replay
-    /// previous conversation history. Replay cursors are inclusive:
-    /// replay includes the position identified by the cursor. Supplying
-    /// `{ "type": "start" }` means the Agent MUST replay all retained
-    /// conversation history before responding.
+    /// Optional. If omitted or `null`, the Agent MUST NOT replay history.
+    /// For `{ "type": "start" }`, the Agent MUST replay all retained history
+    /// before returning a successful response.
     ///
-    /// Agents MUST reject unsupported cursor types or malformed cursor values
-    /// with `-32602` (Invalid params), rather than substituting another cursor
-    /// or resuming without replay.
+    /// The Agent MUST reject an unsupported or malformed cursor with
+    /// `-32602` (Invalid params). It MUST NOT change the cursor or skip replay.
     #[serde(default)]
     pub replay_from: Option<ReplayFrom>,
     /// System-level instructions for the resumed session.
@@ -1986,10 +1979,11 @@ pub struct ResumeSessionRequest {
     /// The Agent applies the entries to the restored configuration before it replays
     /// history for `replayFrom` and before it responds.
     ///
-    /// The Agent MUST return the session's current option values in `configOptions`.
-    /// It SHOULD NOT send `config_option_update` notifications for these entries on
-    /// the requesting connection. If the session is active on other connections,
-    /// the Agent SHOULD send `config_option_update` on those connections.
+    /// On success, the Agent MUST return the current values in `configOptions`
+    /// and SHOULD NOT send `config_option_update` for these entries on this connection.
+    /// If the resume fails and the session stays active, the Agent SHOULD send
+    /// a `config_option_update` for any changes that took effect. In either case,
+    /// it SHOULD report changes on other active connections with `config_option_update`.
     #[serde_as(deserialize_as = "DefaultOnNull")]
     #[cfg_attr(feature = "schemars", schemars(extend("x-deserialize-default-on-null" = true)))]
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -2040,13 +2034,7 @@ impl ResumeSessionRequest {
         self
     }
 
-    /// Inclusive cursor describing where conversation replay begins.
-    ///
-    /// Omitted and `null` are equivalent, and the Agent MUST NOT replay
-    /// previous conversation history. Replay cursors are inclusive: replay
-    /// includes the position identified by the cursor. Supplying
-    /// `{ "type": "start" }` means the Agent MUST replay all retained
-    /// conversation history before responding.
+    /// Sets the [replay cursor](#structfield.replay_from). Pass `None` to skip replay.
     #[must_use]
     pub fn replay_from(mut self, replay_from: impl IntoOption<ReplayFrom>) -> Self {
         self.replay_from = replay_from.into_option();
@@ -4155,19 +4143,29 @@ pub struct OtherSessionConfigKind {
     /// future ACP variants.
     #[serde(rename = "type")]
     pub type_: String,
+    /// The current value of the option. The option's `type` determines what kind of JSON value this is.
+    pub current_value: serde_json::Value,
     /// Additional fields from the unknown session configuration option payload.
     #[serde(flatten)]
     pub fields: IndexMap<String, serde_json::Value>,
 }
 
 impl OtherSessionConfigKind {
-    /// Builds [`OtherSessionConfigKind`] from an unknown discriminator and preserves the remaining extension fields.
+    /// Builds an [`OtherSessionConfigKind`] with the given option type, current value, and additional fields.
+    ///
+    /// The constructor removes `type`, `currentValue`, and `_meta` from `fields`.
     #[must_use]
-    pub fn new(type_: impl Into<String>, mut fields: IndexMap<String, serde_json::Value>) -> Self {
+    pub fn new(
+        type_: impl Into<String>,
+        current_value: serde_json::Value,
+        mut fields: IndexMap<String, serde_json::Value>,
+    ) -> Self {
         fields.shift_remove("type");
+        fields.shift_remove("currentValue");
         fields.shift_remove("_meta");
         Self {
             type_: type_.into(),
+            current_value,
             fields,
         }
     }
@@ -4192,7 +4190,15 @@ impl<'de> Deserialize<'de> for OtherSessionConfigKind {
             )));
         }
 
-        Ok(Self { type_, fields })
+        let current_value = fields
+            .shift_remove("currentValue")
+            .ok_or_else(|| serde::de::Error::missing_field("currentValue"))?;
+
+        Ok(Self {
+            type_,
+            current_value,
+            fields,
+        })
     }
 }
 
@@ -4710,18 +4716,31 @@ pub struct OtherMcpServer {
     /// future ACP variants.
     #[serde(rename = "type")]
     pub type_: String,
+    /// A human-readable name for this MCP server.
+    ///
+    /// The Client MUST give each server in `mcpServers` a unique `name`.
+    /// The Agent MUST reject duplicate names with `-32602` (Invalid params).
+    pub name: String,
     /// Additional fields from the unknown MCP server transport payload.
     #[serde(flatten)]
     pub fields: IndexMap<String, serde_json::Value>,
 }
 
 impl OtherMcpServer {
-    /// Builds [`OtherMcpServer`] from an unknown discriminator and preserves the remaining extension fields.
+    /// Builds an [`OtherMcpServer`] with the given transport type, name, and additional fields.
+    ///
+    /// The constructor removes `type` and `name` from `fields`.
     #[must_use]
-    pub fn new(type_: impl Into<String>, mut fields: IndexMap<String, serde_json::Value>) -> Self {
+    pub fn new(
+        type_: impl Into<String>,
+        name: impl Into<String>,
+        mut fields: IndexMap<String, serde_json::Value>,
+    ) -> Self {
         fields.shift_remove("type");
+        fields.shift_remove("name");
         Self {
             type_: type_.into(),
+            name: name.into(),
             fields,
         }
     }
@@ -4732,21 +4751,28 @@ impl<'de> Deserialize<'de> for OtherMcpServer {
     where
         D: serde::Deserializer<'de>,
     {
-        let mut fields = IndexMap::<String, serde_json::Value>::deserialize(deserializer)?;
-        let type_ = fields
-            .shift_remove("type")
-            .ok_or_else(|| serde::de::Error::missing_field("type"))?;
-        let serde_json::Value::String(type_) = type_ else {
-            return Err(serde::de::Error::custom("`type` must be a string"));
-        };
+        #[derive(Deserialize)]
+        struct RawOtherMcpServer {
+            #[serde(rename = "type")]
+            type_: String,
+            name: String,
+            #[serde(flatten)]
+            fields: IndexMap<String, serde_json::Value>,
+        }
 
-        if is_known_mcp_server_type(&type_) {
+        let raw = RawOtherMcpServer::deserialize(deserializer)?;
+        if is_known_mcp_server_type(&raw.type_) {
             return Err(serde::de::Error::custom(format!(
-                "known MCP server transport `{type_}` did not match its schema"
+                "known MCP server transport `{}` did not match its schema",
+                raw.type_
             )));
         }
 
-        Ok(Self { type_, fields })
+        Ok(Self {
+            type_: raw.type_,
+            name: raw.name,
+            fields: raw.fields,
+        })
     }
 }
 
@@ -8112,11 +8138,7 @@ pub enum ClientRequest {
     /// session first. The Agent returns the title it stored, which can differ
     /// from the requested title.
     SetSessionTitleRequest(Box<SetSessionTitleRequest>),
-    /// Resumes an existing session.
-    ///
-    /// The Agent resumes the session context so that the conversation
-    /// can continue. If `replayFrom` is set, the Agent replays
-    /// retained conversation history before responding.
+    /// Resumes an existing session and optionally replays its retained history.
     ResumeSessionRequest(Box<ResumeSessionRequest>),
     /// Closes an active session and frees up any resources associated with it.
     ///
@@ -8620,15 +8642,25 @@ mod test_serialization {
         });
 
         let deserialized: McpServer = serde_json::from_value(json.clone()).unwrap();
-        let McpServer::Other(OtherMcpServer { type_, fields }) = &deserialized else {
+        let McpServer::Other(OtherMcpServer {
+            type_,
+            name,
+            fields,
+        }) = &deserialized
+        else {
             panic!("Expected Other variant");
         };
 
         assert_eq!(type_, "websocket");
-        assert_eq!(fields["name"], "future-server");
+        assert_eq!(name, "future-server");
         assert_eq!(fields["url"], "wss://example.com/mcp");
         assert_eq!(fields["protocolVersion"], "2026-01-01");
         assert_eq!(serde_json::to_value(&deserialized).unwrap(), json);
+    }
+
+    #[test]
+    fn test_mcp_server_unknown_transport_requires_name() {
+        assert!(serde_json::from_value::<McpServer>(json!({ "type": "_custom" })).is_err());
     }
 
     #[test]
@@ -10236,7 +10268,7 @@ mod test_serialization {
             panic!("expected unknown config kind");
         };
         assert_eq!(unknown.type_, "_slider");
-        assert_eq!(unknown.fields.get("currentValue"), Some(&json!(3)));
+        assert_eq!(unknown.current_value, 3);
         assert!(!unknown.fields.contains_key("_meta"));
         assert_eq!(serialized_meta_key_count(&option), 1);
 
@@ -10251,13 +10283,12 @@ mod test_serialization {
     #[test]
     fn test_session_config_option_unknown_kind_does_not_duplicate_flattened_meta() {
         let mut fields = IndexMap::new();
-        fields.insert("currentValue".to_string(), json!(3));
         fields.insert("_meta".to_string(), json!({ "inner": "ignored" }));
 
         let option = SessionConfigOption::new(
             "verbosity",
             "Verbosity",
-            SessionConfigKind::Other(OtherSessionConfigKind::new("_slider", fields)),
+            SessionConfigKind::Other(OtherSessionConfigKind::new("_slider", json!(3), fields)),
         )
         .meta(test_meta());
 
@@ -10271,6 +10302,18 @@ mod test_serialization {
         assert_eq!(json["type"], "_slider");
         assert_eq!(json["currentValue"], 3);
         assert_eq!(json["_meta"]["source"], "test");
+    }
+
+    #[test]
+    fn test_session_config_option_unknown_kind_requires_current_value() {
+        assert!(
+            serde_json::from_value::<SessionConfigOption>(json!({
+                "configId": "verbosity",
+                "name": "Verbosity",
+                "type": "_slider"
+            }))
+            .is_err()
+        );
     }
 
     #[test]
